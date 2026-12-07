@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      # real ffmpeg so the adapter integration tests run instead of being skipped
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - run: npm ci
+      - run: npm run check
+      - run: npm run build
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # build only: the image is never pushed
+      - run: docker build -t thumbnail-gen .
+      # run the built image end to end: catches a missing ffmpeg, a wrong entrypoint, or a
+      # non-root user that cannot write
+      - name: Smoke test
+        run: |
+          mkdir -p smoke/videos smoke/thumbs
+          chmod 777 smoke/videos smoke/thumbs
+          docker run --rm -v "$PWD/smoke/videos:/out" --entrypoint ffmpeg thumbnail-gen \
+            -loglevel error -f lavfi -i testsrc=duration=3:size=320x240 -pix_fmt yuv420p /out/sample.mp4
+          # same lockdown as recommended for production (see README "Docker")
+          docker run --rm \
+            --read-only --network none --cap-drop ALL --security-opt no-new-privileges \
+            -v "$PWD/smoke/videos:/data/videos:ro" \
+            -v "$PWD/smoke/thumbs:/data/thumbnails" \
+            thumbnail-gen
+          test -s smoke/thumbs/sample.mp4.jpg
