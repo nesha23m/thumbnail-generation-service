@@ -3,7 +3,7 @@
 # Build stage: compile TypeScript, then drop dev dependencies.
 # Exact Node version, kept in sync with .nvmrc; no digest, so a re-published tag (Alpine
 # security patches) is picked up on the next build. Dependabot proposes new Node versions.
-FROM node:22.23.4-alpine AS build
+FROM node:26.15.0-alpine AS build
 WORKDIR /app
 # .npmrc pins the public npm registry, independent of any host/global npm config
 COPY package.json package-lock.json .npmrc ./
@@ -13,7 +13,7 @@ COPY src ./src
 RUN npm run build && npm prune --omit=dev
 
 # Runtime stage: Node + ffmpeg, no sources or dev tooling.
-FROM node:22.23.4-alpine
+FROM node:26.15.0-alpine
 # tini runs as PID 1: forwards SIGTERM/SIGINT to Node and reaps exited child processes,
 # including ffmpeg processes the service had to abandon after a kill.
 RUN apk add --no-cache ffmpeg tini
